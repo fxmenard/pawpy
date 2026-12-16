@@ -1,1 +1,110 @@
-# pawpy
+# pypaw
+
+**pypaw** is a Python client for the REST API of IBM Planning Analytics Workspace (PAW),
+built in the spirit of [TM1py](https://github.com/cubewise-code/tm1py): one entry point,
+one service per kind of object, plain Python objects in return.
+
+> Status: pre-alpha. The API surface follows IBM's documentation and Postman collection;
+> endpoints are being validated against live PAW releases. Feedback and pull requests welcome.
+
+## What it covers
+
+| Service | PAW resource | Needs PAW |
+|---|---|---|
+| `paw.content` | books, views, folders: list, read spec, create, update, delete, permissions | 2.1.21 / 3.1.8 |
+| `paw.databases` | list, start, stop, restart; create, delete, backups (TM1 12) | 2.1.24 / 3.1.11 |
+| `paw.users`, `paw.groups` | users, groups, membership, bulk operations | 2.1.25 / 3.1.12 |
+| `paw.tm1("db")` | a full **TM1py** `TM1Service`, routed through PAW with the same login | 2.1.21 / 3.1.8 |
+| `paw.rest` | raw `GET/POST/PUT/PATCH/DELETE` for anything not wrapped yet | |
+
+## Install
+
+```bash
+pip install pypaw            # once published
+pip install "pypaw[tm1py]"   # with the TM1py bridge
+```
+
+From source: `pip install -e ".[dev,tm1py]"`.
+
+## Authenticate
+
+PAW secures its REST API with OAuth 2.0 and, per IBM, supports only the interactive
+**authorization-code** flow (scope `v0userContext`). pypaw handles it for you:
+
+1. In PAW, go to **Administration > Integrations**, add an OAuth client, and register the
+   redirect URL `http://localhost:8765/callback`.
+2. Connect. The first run opens your browser to sign in; tokens are refreshed and cached.
+
+```python
+from pypaw import PAWService
+
+with PAWService(
+    "paw.mycompany.com",
+    client_id="...",
+    client_secret="...",
+    token_cache="~/.pypaw/token.json",   # optional: sign in once, reuse afterwards
+) as paw:
+    for book in paw.content.get_books("shared/Finance", recursive=True):
+        print(book.name, book.id)
+```
+
+Other ways in:
+
+```python
+# A bearer token you already have (string, or a callable that returns a fresh one)
+PAWService("paw.mycompany.com", access_token=my_token_provider)
+
+# Planning Analytics as a Service, with a PA API key (tenant id is in your PAW URL)
+PAWService("eu-central-1.planninganalytics.saas.ibm.com", api_key="...", tenant="ABC123XYZ")
+```
+
+## Examples
+
+```python
+# Content
+folder = paw.content.create_folder("Reports 2027", "shared/Finance")
+spec = paw.content.get_content(book.id)          # the book's full JSON specification
+paw.content.delete_by_path("shared/Finance/Old report")
+
+# Databases
+for db in paw.databases.get_all():
+    print(db.name, db.state)
+paw.databases.restart("Planning Sample")
+
+# Users and groups
+admins = paw.groups.get_users("ADMIN")
+
+# TM1, through PAW, with all of TM1py
+tm1 = paw.tm1("Planning Sample")
+df = tm1.cells.execute_mdx_dataframe("SELECT ... FROM [Sales]")
+```
+
+## Design
+
+```
+PAWService                      entry point (like TM1py's TM1Service)
+├── rest       RestService      session, auth, retries, error mapping
+├── content    ContentService   /api/v1/content
+├── databases  DatabaseService  /api/v1/databases
+├── users      UserService      /api/v1/useradmin/users
+├── groups     GroupService     /api/v1/useradmin/groups
+└── tm1(db)    TM1py TM1Service /api/v1/tm1/<db>/api/v1
+```
+
+Every service takes an optional `base_path`, so a deployment that exposes a resource
+elsewhere can be served without waiting for a release.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Run `pytest` (offline, no PAW needed) and `ruff check`.
+
+## References
+
+- [Planning Analytics Workspace REST API](https://www.ibm.com/docs/en/planning-analytics/2.1.0?topic=workspace-planning-analytics-rest-api) (IBM Docs)
+- [Configuring authorized applications (OAuth)](https://www.ibm.com/docs/en/planning-analytics/2.1.0?topic=api-authorized-applications-oauth)
+- [Planning Analytics Postman collection](https://www.postman.com/martian-comet-648710/planning-analytics/collection/jrzjrwv/planning-analytics)
+- [TM1py](https://github.com/cubewise-code/tm1py)
+
+## License
+
+MIT, © 2026 Fx Menard. pypaw is a community project, not affiliated with or endorsed by IBM.
