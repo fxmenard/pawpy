@@ -9,7 +9,7 @@ description = "A Python client for the IBM Planning Analytics Workspace (PAW) RE
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 authors = [{ name = "Fx Menard" }]
 keywords = ["IBM", "Planning Analytics", "PAW", "TM1", "REST", "OAuth"]
 classifiers = [
@@ -42,7 +42,7 @@ testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 120
-target-version = "py39"
+target-version = "py310"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B"]
