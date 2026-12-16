@@ -58,3 +58,26 @@ def test_service_requires_exactly_one_auth():
         PAWService("paw.example.com")
     with pytest.raises(ValueError):
         PAWService("paw.example.com", access_token="t", api_key="k")
+
+
+@responses.activate
+def test_session_login_sends_csrf_on_requests():
+    responses.post(
+        "https://paw.example.com/login",
+        headers={"Set-Cookie": "paSession=abc; Path=/", "x-csrf-token": "csrf1"},
+        json={},
+    )
+    responses.post("https://paw.example.com/api/v1/content/assets", json={"id": "1"})
+    paw = PAWService("paw.example.com", user="me", password="pw")
+    paw.content.create_folder("X")
+    login, create = responses.calls
+    assert json.loads(login.request.body) == {"username": "me", "password": "pw"}
+    assert create.request.headers["x-csrf-token"] == "csrf1"
+    assert "paSession=abc" in create.request.headers["Cookie"]
+
+
+@responses.activate
+def test_session_login_failure_raises():
+    responses.post("https://paw.example.com/login", status=401)
+    with pytest.raises(PAWAuthenticationException):
+        PAWService("paw.example.com", user="me", password="bad")

@@ -54,6 +54,9 @@ Other ways in:
 # A bearer token you already have (string, or a callable that returns a fresh one)
 PAWService("paw.mycompany.com", access_token=my_token_provider)
 
+# No OAuth client available: log in like the web UI (experimental; add namespace="..." for CAM)
+PAWService("paw.mycompany.com", user="jdoe", password=getpass.getpass())
+
 # Planning Analytics as a Service, with a PA API key (tenant id is in your PAW URL)
 PAWService("eu-central-1.planninganalytics.saas.ibm.com", api_key="...", tenant="ABC123XYZ")
 ```

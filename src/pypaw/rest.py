@@ -60,6 +60,7 @@ class RestService:
         )
         self._s.mount("https://", HTTPAdapter(max_retries=retry))
         self._s.mount("http://", HTTPAdapter(max_retries=retry))
+        auth.attach(self._s, self.root_url, verify)
 
     # url building ---------------------------------------------------------------
     @property

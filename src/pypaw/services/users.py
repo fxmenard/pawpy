@@ -11,7 +11,7 @@ from pypaw.services.base import ObjectService, value_list
 class UserService(ObjectService):
     base_path = "useradmin"
 
-    def get_all(self, filter: Optional[str] = None, page_size: int = 100) -> List[User]:
+    def get_all(self, filter: Optional[str] = None, page_size: int = 200) -> List[User]:
         params = {"$filter": filter} if filter else None
         return [User.from_dict(u) for u in self._paginate(self._path("users"), params, page_size)]
 
@@ -43,7 +43,7 @@ class UserService(ObjectService):
 class GroupService(ObjectService):
     base_path = "useradmin"
 
-    def get_all(self, filter: Optional[str] = None, page_size: int = 100) -> List[Group]:
+    def get_all(self, filter: Optional[str] = None, page_size: int = 200) -> List[Group]:
         params = {"$filter": filter} if filter else None
         return [Group.from_dict(g) for g in self._paginate(self._path("groups"), params, page_size)]
 

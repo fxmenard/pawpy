@@ -40,13 +40,30 @@ class ObjectService:
                 return False
             raise
 
-    def _paginate(self, path: str, params: Optional[dict] = None, page_size: int = 100) -> Iterator[dict]:
-        """Iterate over every item of a paged collection (``$top``/``$skip``)."""
-        skip = 0
-        while True:
-            query = {**(params or {}), "$top": page_size, "$skip": skip}
-            items = value_list(self._rest.GET(path, params=query).json())
-            yield from items
-            if len(items) < page_size:
+    def _paginate(
+        self, path: str, params: Optional[dict] = None, page_size: int = 200, max_pages: int = 1000
+    ) -> Iterator[dict]:
+        """Iterate over every item of a paged collection.
+
+        PAW's user admin API pages with ``limit``/``offset`` and reports ``totalCount``;
+        OData resources use ``$top``/``$skip`` and ``@odata.count``. Both are sent, the
+        server's own page size is honoured, and the loop stops on the total, on an empty
+        page, or when the server sends the same page again.
+        """
+        offset = 0
+        previous_first = None
+        for _ in range(max_pages):
+            query = {**(params or {}), "limit": page_size, "offset": offset}
+            payload = self._rest.GET(path, params=query).json()
+            items = value_list(payload)
+            if not items or items[0] == previous_first:
                 return
-            skip += page_size
+            yield from items
+            offset += len(items)
+            total = payload.get("totalCount", payload.get("@odata.count")) if isinstance(payload, dict) else None
+            if total is None:
+                if len(items) < page_size:
+                    return
+            elif offset >= int(total):
+                return
+            previous_first = items[0]

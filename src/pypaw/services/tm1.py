@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from pypaw.auth import ApiKeyAuth
+from pypaw.auth import ApiKeyAuth, SessionLogin
 from pypaw.rest import RestService
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -28,6 +28,10 @@ def connect_tm1(rest: RestService, database: str, **tm1py_kwargs) -> "TM1Service
     except ImportError as e:  # pragma: no cover
         raise ImportError("TM1py is required for this feature: pip install 'pypaw[tm1py]'") from e
 
+    if isinstance(rest.auth, SessionLogin):
+        raise NotImplementedError(
+            "The TM1py bridge needs OAuth, a bearer token or an API key; session login is not supported yet"
+        )
     kwargs = {"base_url": tm1_base_url(rest, database), "verify": rest._s.verify}
     if isinstance(rest.auth, ApiKeyAuth):
         kwargs.update(user="apikey", password=rest.auth.api_key)

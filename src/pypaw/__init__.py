@@ -1,7 +1,7 @@
 """pypaw: a Python client for the IBM Planning Analytics Workspace REST API."""
 
 from pypaw._version import __version__
-from pypaw.auth import ApiKeyAuth, AuthProvider, BearerTokenAuth, OAuthAuthorizationCode
+from pypaw.auth import ApiKeyAuth, AuthProvider, BearerTokenAuth, OAuthAuthorizationCode, SessionLogin
 from pypaw.exceptions import PAWAuthenticationException, PAWException, PAWRestException, PAWVersionException
 from pypaw.objects import Asset, Database, Group, User
 from pypaw.rest import RestService
@@ -11,6 +11,7 @@ __all__ = [
     "__version__",
     "PAWService",
     "RestService",
+    "SessionLogin",
     "AuthProvider",
     "OAuthAuthorizationCode",
     "BearerTokenAuth",

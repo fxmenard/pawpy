@@ -11,11 +11,23 @@ class Database(PAWObject):
     """A TM1 database as PAW lists it."""
 
     name: Optional[str] = None
+    display_name: Optional[str] = None
     state: Optional[str] = None
-    version: Optional[str] = None
+    http_port: Optional[int] = None
+    using_ssl: Optional[bool] = None
+    agent_id: Optional[str] = None
+    agent_version: Optional[str] = None
 
     ALIASES = {
-        "name": ("name", "Name", "serverName"),
-        "state": ("state", "status", "State"),
-        "version": ("version", "productVersion"),
+        "name": ("server_name", "name", "serverName"),
+        "display_name": ("display_name", "displayName"),
+        "state": ("server_status", "state", "status"),
+        "http_port": ("http_port_number", "httpPortNumber"),
+        "using_ssl": ("using_ssl", "usingSSL"),
+        "agent_id": ("agent_id",),
+        "agent_version": ("agent_version",),
     }
+
+    @property
+    def is_running(self) -> bool:
+        return (self.state or "").lower() == "running"

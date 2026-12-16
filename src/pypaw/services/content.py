@@ -54,7 +54,7 @@ class ContentService(ObjectService):
         return self.get_children(folder_path, "book", recursive)
 
     def get_views(self, folder_path: str = "shared", recursive: bool = False) -> List[Asset]:
-        return self.get_children(folder_path, "view", recursive)
+        return self.get_children(folder_path, "tm1view", recursive)
 
     def exists(self, path: str) -> bool:
         return self._exists(self._path(f"assets(path='{odata_quote(path)}')"))

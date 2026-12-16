@@ -17,7 +17,20 @@ class DatabaseService(ObjectService):
     base_path = "databases"
 
     def get_all(self) -> List[Database]:
-        return [Database.from_dict(d) for d in value_list(self._rest.GET(self._path()).json())]
+        return [Database.from_dict(d) for d in self._flatten(self._rest.GET(self._path()).json())]
+
+    @staticmethod
+    def _flatten(payload) -> List[dict]:
+        """PAW groups databases by admin agent: ``{agent_id: {agent_version, servers: [...]}}``."""
+        items = value_list(payload)
+        if items or not isinstance(payload, dict):
+            return items
+        result = []
+        for agent_id, agent in payload.items():
+            if isinstance(agent, dict) and isinstance(agent.get("servers"), list):
+                for server in agent["servers"]:
+                    result.append({"agent_id": agent_id, "agent_version": agent.get("agent_version"), **server})
+        return result
 
     def get_all_names(self) -> List[str]:
         return [d.name for d in self.get_all() if d.name]

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Callable, Optional
 
-from pypaw.auth import ApiKeyAuth, AuthProvider, BearerTokenAuth, OAuthAuthorizationCode
+from pypaw.auth import ApiKeyAuth, AuthProvider, BearerTokenAuth, OAuthAuthorizationCode, SessionLogin
 from pypaw.rest import RestService
 from pypaw.services import ContentService, DatabaseService, GroupService, UserService
 from pypaw.services.tm1 import connect_tm1
@@ -21,6 +21,7 @@ class PAWService:
     * ``client_id`` (+ ``client_secret``): OAuth authorization-code flow, opens a browser once;
     * ``access_token``: a bearer token (string or callable) you already have;
     * ``api_key`` + ``tenant``: Planning Analytics as a Service API key;
+    * ``user`` + ``password`` (+ ``namespace`` for CAM): log in like the web UI (experimental);
     * ``auth``: any :class:`~pypaw.auth.AuthProvider`.
 
     >>> with PAWService("paw.example.com", client_id="...", client_secret="...",
@@ -39,6 +40,9 @@ class PAWService:
         token_cache: Optional[str] = None,
         access_token: "str | Callable[[], str] | None" = None,
         api_key: Optional[str] = None,
+        user: Optional[str] = None,
+        password: Optional[str] = None,
+        namespace: Optional[str] = None,
         tenant: Optional[str] = None,
         auth: Optional[AuthProvider] = None,
         ssl: bool = True,
@@ -46,6 +50,10 @@ class PAWService:
         timeout: Optional[float] = 120,
         **rest_kwargs,
     ):
+        if auth is None and user is not None:
+            if client_id or access_token or api_key:
+                raise ValueError("Give exactly one of client_id (OAuth), access_token, api_key, user or auth")
+            auth = SessionLogin(user, password or "", namespace)
         if auth is None:
             auth = self._build_auth(
                 address, ssl, verify, client_id, client_secret, redirect_uri, token_cache, access_token, api_key
@@ -60,7 +68,7 @@ class PAWService:
     def _build_auth(address, ssl, verify, client_id, client_secret, redirect_uri, token_cache, access_token, api_key):
         chosen = [x is not None for x in (client_id, access_token, api_key)]
         if sum(chosen) != 1:
-            raise ValueError("Give exactly one of client_id (OAuth), access_token, api_key or auth")
+            raise ValueError("Give exactly one of client_id (OAuth), access_token, api_key, user or auth")
         if access_token is not None:
             return BearerTokenAuth(access_token)
         if api_key is not None:

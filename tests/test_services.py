@@ -47,6 +47,29 @@ def test_exists_false_on_404(paw):
 
 
 @responses.activate
+def test_databases_grouped_by_agent(paw):
+    responses.get(
+        f"{API}/databases",
+        json={
+            "agentA": {
+                "agent_version": "2.1.25",
+                "servers": [
+                    {
+                        "server_name": "sales",
+                        "display_name": "SALES",
+                        "server_status": "Running",
+                        "http_port_number": 1,
+                    },
+                    {"server_name": "hr", "display_name": "HR", "server_status": "Stopped", "http_port_number": 2},
+                ],
+            }
+        },
+    )
+    dbs = paw.databases.get_all()
+    assert [(d.name, d.is_running, d.agent_id) for d in dbs] == [("sales", True, "agentA"), ("hr", False, "agentA")]
+
+
+@responses.activate
 def test_database_actions(paw):
     responses.get(f"{API}/databases", json={"value": [{"name": "Planning Sample", "state": "Running"}]})
     responses.post(f"{API}/databases/servers('Planning%20Sample')/restart", status=204)
@@ -55,9 +78,32 @@ def test_database_actions(paw):
 
 
 @responses.activate
-def test_users_paginate(paw):
-    page1 = [{"id": str(i), "loginId": f"u{i}"} for i in range(2)]
-    responses.get(f"{API}/useradmin/users", json={"value": page1})
-    users = paw.users.get_all(page_size=5)
-    assert [u.login_id for u in users] == ["u0", "u1"]
-    assert "%24top=5" in responses.calls[0].request.url
+def test_users_paginate_with_limit_offset_and_total(paw):
+    def page(offset):
+        users = [{"id": f"id{i}", "loginId": f"u{i}", "status": "ACTIVE"} for i in range(offset, min(offset + 2, 5))]
+        return {"limit": 2, "offset": offset, "totalCount": 5, "value": users}
+
+    for offset in (0, 2, 4):
+        responses.get(
+            f"{API}/useradmin/users",
+            json=page(offset),
+            match=[responses.matchers.query_param_matcher({"limit": "2", "offset": str(offset)})],
+        )
+    users = paw.users.get_all(page_size=2)
+    assert [u.login_id for u in users] == ["u0", "u1", "u2", "u3", "u4"]
+    assert users[0].state == "ACTIVE"
+
+
+@responses.activate
+def test_users_server_page_size_wins(paw):
+    # the server returns 3 items although 2 were asked, and reports the total
+    responses.get(f"{API}/useradmin/users", json={"totalCount": 3, "value": [{"id": str(i)} for i in range(3)]})
+    assert len(paw.users.get_all(page_size=2)) == 3
+    assert len(responses.calls) == 1
+
+
+@responses.activate
+def test_paginate_stops_when_server_ignores_skip(paw):
+    page = [{"id": str(i)} for i in range(3)]
+    responses.get(f"{API}/useradmin/users", json={"value": page})  # same page for every $skip
+    assert len(paw.users.get_all(page_size=3)) == 3

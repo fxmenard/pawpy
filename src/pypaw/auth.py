@@ -36,6 +36,9 @@ OAUTH_SCOPE = "v0userContext"
 class AuthProvider(AuthBase):
     """Base class: adds credentials to each outgoing request."""
 
+    def attach(self, session: requests.Session, root_url: str, verify: "bool | str" = True) -> None:
+        """Called once by RestService with its session; session-based providers log in here."""
+
     def get_token(self) -> Optional[str]:
         """Return a bearer token, or None for providers that do not use one."""
         return None
@@ -72,6 +75,53 @@ class ApiKeyAuth(AuthProvider):
 
     def __call__(self, request: requests.PreparedRequest) -> requests.PreparedRequest:
         return self._basic(request)
+
+
+class SessionLogin(AuthProvider):
+    """Log in like the PAW web UI does (``POST /login``) and reuse its session cookies.
+
+    For PAW deployments without OAuth (or before an OAuth client is configured):
+    ``PAAuthMode=tm1`` (TM1 / LDAP / AD accounts) or ``cam`` (pass ``namespace``).
+    PAW answers with session cookies and a CSRF token, which is sent back as the
+    ``x-csrf-token`` header on requests that change data.
+
+    Experimental: the ``/login`` contract is not part of IBM's documented REST API.
+    """
+
+    CSRF_COOKIE = "ba-sso-csrf"
+
+    def __init__(self, user: str, password: str, namespace: Optional[str] = None, login_path: str = "/login"):
+        self.user = user
+        self._password = password
+        self.namespace = namespace
+        self.login_path = login_path
+        self.csrf_token: Optional[str] = None
+        self._session: Optional[requests.Session] = None
+
+    def attach(self, session: requests.Session, root_url: str, verify: "bool | str" = True) -> None:
+        self._session = session
+        body = {"username": self.user, "password": self._password}
+        if self.namespace:
+            body["namespace"] = self.namespace
+        response = session.post(f"{root_url}{self.login_path}", json=body, auth=_NoAuth(), verify=verify, timeout=60)
+        if not response.ok:
+            raise PAWAuthenticationException(f"Login failed ({response.status_code}): {response.text[:300]}")
+        self.csrf_token = response.headers.get("x-csrf-token") or session.cookies.get(self.CSRF_COOKIE)
+        if not session.cookies:
+            raise PAWAuthenticationException("Login answered but set no session cookie")
+
+    def __call__(self, request: requests.PreparedRequest) -> requests.PreparedRequest:
+        token = self.csrf_token or (self._session.cookies.get(self.CSRF_COOKIE) if self._session else None)
+        if token:
+            request.headers["x-csrf-token"] = token
+        return request
+
+
+class _NoAuth(AuthBase):
+    """Stops the session's own auth from running on the login request itself."""
+
+    def __call__(self, request):
+        return request
 
 
 class OAuthAuthorizationCode(AuthProvider):

@@ -14,10 +14,15 @@ class User(PAWObject):
     email: Optional[str] = None
     role: Optional[str] = None
     state: Optional[str] = None
+    is_environment_admin: Optional[bool] = None
+    last_login: Optional[str] = None
 
     ALIASES = {
         "login_id": ("loginId", "login", "userName"),
-        "name": ("name", "displayName", "fullName"),
+        "name": ("displayName", "name", "fullName"),
+        "state": ("status", "state"),
+        "is_environment_admin": ("isEnvironmentAdmin",),
+        "last_login": ("lastLogin",),
     }
 
 
