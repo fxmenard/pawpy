@@ -16,3 +16,6 @@ config.ini
 *.token.json
 .pypaw/
 .env
+
+# asset JSON downloaded by examples/inspect_asset.py: company data, keep local
+dumps/

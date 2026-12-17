@@ -36,3 +36,14 @@ def test_error_raises_rest_exception():
         RestService("paw.example.com", BearerTokenAuth("t")).GET("content/x")
     assert err.value.status_code == 404
     assert err.value.message == "nope"
+
+
+@responses.activate
+def test_json_is_decoded_as_utf8_whatever_the_header_says():
+    responses.get(
+        "https://paw.example.com/api/v1/useradmin/users",
+        body='{"displayName": "François"}'.encode("utf-8"),
+        content_type="application/json; charset=ISO-8859-1",
+    )
+    rest = RestService("paw.example.com", BearerTokenAuth("t"))
+    assert rest.GET("useradmin/users").json()["displayName"] == "François"

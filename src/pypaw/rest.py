@@ -78,6 +78,9 @@ class RestService:
     def request(self, method: str, path: str, **kwargs) -> requests.Response:
         kwargs.setdefault("timeout", self.timeout)
         response = self._s.request(method, self.url(path), **kwargs)
+        if "json" in response.headers.get("Content-Type", "").lower():
+            # JSON is always UTF-8 (RFC 8259); PAW may announce or imply ISO-8859-1, which garbles accents
+            response.encoding = "utf-8"
         self.verify_response(response)
         return response
 
