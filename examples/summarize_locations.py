@@ -12,6 +12,8 @@ Reads dumps/instance_locations.csv and dumps/instance_values.csv and writes:
 
 Categories (a proposal, to be reviewed):
   replace-value   the whole string is the instance name (server, serverName, ...)
+  replace-prefix  values shaped "INSTANCE:OBJECT" (TM1 notation, e.g. a cube field):
+                  only the part before the colon is the instance
   replace-token   the instance is one token inside a longer string (path, href)
   inspect         server-like keys whose values never match a known instance
   review-label    titles, names and object names: never rewritten automatically
@@ -38,7 +40,21 @@ def refold(location: str) -> str:
     return _PARTIAL_UUID.sub("<id>", location)
 
 
-def category(location: str) -> str:
+def shape(value: str) -> str:
+    """The form of a value: exact token, "prefix:rest", path/URL, or free text."""
+    v = value.strip()
+    if re.fullmatch(r"[^:/\\()\s]+:[^:].*", v) and " " not in v.split(":", 1)[0]:
+        return "prefix"
+    if any(c in v for c in "/\\()") or "?" in v:
+        return "path"
+    if re.search(r"\s", v):
+        return "text"
+    return "exact"
+
+
+def category(location: str, shapes: Counter = None) -> str:
+    if shapes and shapes["prefix"] and shapes["prefix"] >= sum(shapes.values()) / 2:
+        return "replace-prefix"
     last = location.rsplit(".", 1)[-1]
     is_item = last.endswith("[*]")
     key = last.replace("[*]", "").lower()
@@ -61,25 +77,47 @@ def main():
             for field in ("mentions", "assets", "known_values", "other_values"):
                 stats[field] += int(row[field])
 
-    unknown = Counter()
+    shapes = defaultdict(Counter)  # location -> value shapes
+    values = []
     values_path = DUMPS / "instance_values.csv"
     if values_path.exists():
         with values_path.open(encoding="utf-8") as f:
             for row in csv.DictReader(f):
                 location = refold(row["location"])
-                if category(location) == "replace-value" and row["known_instance"] != "True":
-                    unknown[row["value"]] += 1
+                shapes[location][shape(row["value"])] += 1
+                values.append((location, row))
+
+    categories = {location: category(location, shapes.get(location)) for location in rows}
+    unknown = Counter()
+    for location, row in values:
+        if categories.get(location) == "replace-value" and row["known_instance"] != "True":
+            unknown[row["value"]] += 1
 
     by_category = defaultdict(list)
     for location, stats in rows.items():
-        by_category[category(location)].append((location, stats))
+        by_category[categories[location]].append((location, stats))
+
+    def shape_str(location):
+        return " ".join(f"{k}:{n}" for k, n in shapes[location].most_common()) if location in shapes else ""
 
     with (DUMPS / "location_rules.csv").open("w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
-        writer.writerow(["category", "location", "mentions", "assets_approx", "known_values", "other_values"])
+        writer.writerow(
+            ["category", "location", "mentions", "assets_approx", "known_values", "other_values", "value_shapes"]
+        )
         for cat in sorted(by_category):
             for location, s in sorted(by_category[cat], key=lambda x: -x[1]["mentions"]):
-                writer.writerow([cat, location, s["mentions"], s["assets"], s["known_values"], s["other_values"]])
+                writer.writerow(
+                    [
+                        cat,
+                        location,
+                        s["mentions"],
+                        s["assets"],
+                        s["known_values"],
+                        s["other_values"],
+                        shape_str(location),
+                    ]
+                )
 
     with (DUMPS / "unknown_instances.csv").open("w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
@@ -87,12 +125,14 @@ def main():
         writer.writerows(unknown.most_common())
 
     print(f"{len(rows)} locations after refolding (from the scan's raw list)\n")
-    for cat in ("replace-value", "replace-token", "inspect", "review-label", "review"):
+    for cat in ("replace-value", "replace-prefix", "replace-token", "inspect", "review-label", "review"):
         items = by_category.get(cat, [])
         mentions = sum(s["mentions"] for _, s in items)
         print(f"{cat}: {len(items)} locations, {mentions} mentions")
         for location, s in sorted(items, key=lambda x: -x[1]["mentions"])[:12]:
-            print(f"  {s['mentions']:>6} {s['known_values']:>6} {s['other_values']:>6}  {location}")
+            print(
+                f"  {s['mentions']:>6} {s['known_values']:>6} {s['other_values']:>6}  {location}  {shape_str(location)}"
+            )
         print()
     print(f"{len(unknown)} distinct values in server fields are not instances of the scanned PAW")
     print(f"Saved {DUMPS / 'location_rules.csv'} (shareable) and {DUMPS / 'unknown_instances.csv'} (for you)")
