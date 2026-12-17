@@ -63,6 +63,9 @@ def connect() -> PAWService:
     host = os.environ["PAW_HOST"]
     verify = os.environ.get("PAW_CA_BUNDLE") or True
     if not os.environ.get("PAW_USER"):
+        if not os.environ.get("PAW_CLIENT_ID"):
+            sys.exit("Set PAW_USER (session login) or PAW_CLIENT_ID (OAuth) first.")
+        print(f"OAuth login to {host} with client id {os.environ['PAW_CLIENT_ID']} (PAW_USER is not set)")
         return PAWService(
             host,
             client_id=os.environ["PAW_CLIENT_ID"],

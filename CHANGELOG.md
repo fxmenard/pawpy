@@ -24,6 +24,9 @@ All notable changes to this project are documented here. The format follows
   through the optional `keyring` extra (`python examples/connect.py --forget` removes it).
 
 ### Fixed
+- Requests use a 10 s connect timeout, so a wrong host or port fails fast.
+- The OAuth loopback wait can be cancelled with Ctrl+C (also on Windows) and gives up
+  after 120 s with a clear message.
 - Asset paths keep plain `/` in URLs (web servers in front of PAW reject `%2F`).
 - Content path lookups below the top level fall back to `/pacontent/v1` with
   double-encoded slashes when `/api/v1/content` answers 404 (seen on PAW 2.1.25).

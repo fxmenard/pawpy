@@ -40,6 +40,7 @@ class RestService:
         ssl: bool = True,
         verify: "bool | str" = True,
         timeout: Optional[float] = 120,
+        connect_timeout: float = 10,
         retries: int = 3,
         proxies: Optional[dict] = None,
     ):
@@ -50,6 +51,7 @@ class RestService:
         self.tenant = tenant
         self.auth = auth
         self.timeout = timeout
+        self.connect_timeout = connect_timeout
         self._s = requests.Session()
         self._s.auth = auth
         self._s.verify = verify
@@ -80,7 +82,8 @@ class RestService:
 
     # verbs --------------------------------------------------------------------------
     def request(self, method: str, path: str, **kwargs) -> requests.Response:
-        kwargs.setdefault("timeout", self.timeout)
+        # fail fast on a wrong host or port, but give slow answers time to come
+        kwargs.setdefault("timeout", (self.connect_timeout, self.timeout))
         response = self._s.request(method, self.url(path), **kwargs)
         if "json" in response.headers.get("Content-Type", "").lower():
             # JSON is always UTF-8 (RFC 8259); PAW may announce or imply ISO-8859-1, which garbles accents

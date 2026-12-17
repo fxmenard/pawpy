@@ -103,7 +103,9 @@ class SessionLogin(AuthProvider):
         body = {"username": self.user, "password": self._password}
         if self.namespace:
             body["namespace"] = self.namespace
-        response = session.post(f"{root_url}{self.login_path}", json=body, auth=_NoAuth(), verify=verify, timeout=60)
+        response = session.post(
+            f"{root_url}{self.login_path}", json=body, auth=_NoAuth(), verify=verify, timeout=(10, 60)
+        )
         if not response.ok:
             raise PAWAuthenticationException(f"Login failed ({response.status_code}): {response.text[:300]}")
         self.csrf_token = response.headers.get("x-csrf-token") or session.cookies.get(self.CSRF_COOKIE)
@@ -143,7 +145,7 @@ class OAuthAuthorizationCode(AuthProvider):
         token_cache: "str | os.PathLike | None" = None,
         open_browser: bool = True,
         use_pkce: bool = True,
-        timeout: float = 300,
+        timeout: float = 120,
         verify: "bool | str" = True,
     ):
         self.paw_url = paw_url.rstrip("/")
@@ -287,15 +289,23 @@ def _wait_for_code(auth_url: str, redirect_uri: str, state: str, open_browser: b
             pass
 
     server = HTTPServer((parsed.hostname, parsed.port or 80), _Handler)
-    server.timeout = timeout
+    # wait in short slices so Ctrl+C works (on Windows a long blocking wait ignores it)
+    server.timeout = 1
     if open_browser:
         webbrowser.open(auth_url)
     print(f"Open this URL to sign in to Planning Analytics Workspace:\n{auth_url}")
+    print(f"Waiting up to {timeout:.0f}s for the browser to come back (Ctrl+C to cancel)...")
+    deadline = time.monotonic() + timeout
     try:
-        server.handle_request()
+        while not result and time.monotonic() < deadline:
+            server.handle_request()
     finally:
         server.server_close()
 
+    if not result:
+        raise PAWAuthenticationException(
+            f"No answer from the browser within {timeout:.0f}s: check the client id and the login page"
+        )
     if "error" in result:
         raise PAWAuthenticationException(f"Authorization refused: {result.get('error_description', result['error'])}")
     if result.get("state") != state:
