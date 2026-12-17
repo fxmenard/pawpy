@@ -25,3 +25,23 @@ def test_rewrite_strings_copies_and_rewrites_keys():
     out = rewrite_strings(SPEC, lambda s: s.replace("SalesDev", "SalesQal"))
     assert out["widgets"][0]["server"] == "SalesQal"
     assert "SalesQal" in out and "SalesDev" in SPEC
+
+
+def test_fold_path_folds_indexes_and_generated_ids():
+    from pypaw.remap import fold_path
+
+    path = ("tm1", "sync", "values", "sheet_model0000019a2b3c4d5e_00000000", 3, "serverName")
+    assert fold_path(path) == "$.tm1.sync.values.sheet_model<id>[*].serverName"
+    assert fold_path(("layout", "items", 0, "features", "PAContentLoader", "server")) == (
+        "$.layout.items[*].features.PAContentLoader.server"
+    )
+
+
+def test_server_like_values_finds_server_keys_only():
+    from pypaw.remap import server_like_values
+
+    found = list(server_like_values(SPEC))
+    assert [(p, v) for p, v in found] == [
+        (("widgets", 0, "server"), "SalesDev"),
+        (("widgets", 1, "source", "database"), "salesdev"),
+    ]

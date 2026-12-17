@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any, Callable, Iterable, Iterator, List, Tuple, Union
 
 JsonPath = Tuple[Union[str, int], ...]
@@ -43,6 +44,7 @@ def walk_strings(obj: Any, path: JsonPath = ()) -> Iterator[Tuple[JsonPath, str]
             yield from walk_strings(value, path + (i,))
 
 
+@lru_cache(maxsize=1024)
 def _name_pattern(name: str) -> "re.Pattern[str]":
     # an instance name as a whole token: not glued to other letters, digits or underscores
     return re.compile(rf"(?<![A-Za-z0-9_]){re.escape(name)}(?![A-Za-z0-9_])", re.IGNORECASE)
@@ -69,3 +71,36 @@ def rewrite_strings(obj: Any, func: Callable[[str], str], rewrite_keys: bool = T
     if isinstance(obj, list):
         return [rewrite_strings(v, func, rewrite_keys) for v in obj]
     return obj
+
+
+# location analysis ------------------------------------------------------------------
+#: key names that usually hold a TM1 instance (database) name in asset JSON
+SERVER_KEY = re.compile(r"server|database|datasource|instance|^db$|dbname", re.IGNORECASE)
+_GENERATED_ID = re.compile(r"(?=[0-9a-f]*[0-9])[0-9a-f]{8,}(?:_[0-9a-f]+)*", re.IGNORECASE)
+
+
+def fold_path(path: JsonPath) -> str:
+    """A location pattern for ``path``: list indexes become ``[*]``, generated ids ``<id>``.
+
+    ``("tm1", "sync", "values", "sheet_model0000019a2b3c4d5e_00000000", 0, "serverName")``
+    folds to ``$.tm1.sync.values.sheet_model<id>[*].serverName``.
+    """
+    out = "$"
+    for part in path:
+        if isinstance(part, int):
+            out += "[*]"
+        else:
+            out += "." + _GENERATED_ID.sub("<id>", part)
+    return out
+
+
+def server_like_values(obj: Any, path: JsonPath = ()) -> Iterator[Tuple[JsonPath, str]]:
+    """Yield ``(path, value)`` for string values under keys that look like a server reference."""
+    if isinstance(obj, dict):
+        for key, value in obj.items():
+            if isinstance(value, str) and SERVER_KEY.search(str(key)):
+                yield path + (key,), value
+            yield from server_like_values(value, path + (key,))
+    elif isinstance(obj, list):
+        for i, value in enumerate(obj):
+            yield from server_like_values(value, path + (i,))

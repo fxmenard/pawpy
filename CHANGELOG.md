@@ -17,6 +17,11 @@ All notable changes to this project are documented here. The format follows
 - `examples/list_assets.py` (every asset under a folder, with its type) and
   `examples/probe_path.py` (which URL form a PAW accepts for asset paths).
 - `examples/inspect_asset.py` also reports keys that look like a server reference.
+- `examples/scan_instance_locations.py`: scans every asset under a folder and lists the
+  JSON locations that hold a TM1 instance name (read only).
+- `pypaw.remap.fold_path` and `pypaw.remap.server_like_values` for that analysis.
+- Example scripts can keep the session-login password in the OS credential store
+  through the optional `keyring` extra (`python examples/connect.py --forget` removes it).
 
 ### Fixed
 - Asset paths keep plain `/` in URLs (web servers in front of PAW reject `%2F`).
