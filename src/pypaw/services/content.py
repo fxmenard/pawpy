@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from typing import Any, Dict, Iterable, List, Optional
+from urllib.parse import quote
 
+from pypaw.exceptions import PAWRestException
 from pypaw.objects import Asset
 from pypaw.rest import odata_quote
 from pypaw.services.base import ObjectService, value_list
@@ -13,10 +15,30 @@ class ContentService(ObjectService):
     """``/api/v1/content``: list, read, create, update and delete Workspace assets.
 
     Paths take the form PAW shows in its UI: ``shared``, ``shared/Finance``,
-    ``.personal/...``.
+    ``.personal/...``. A leading ``/`` is optional.
+
+    Some PAW versions (seen on 2.1.25) answer 404 on ``/api/v1/content`` for any path
+    below the top level, while the older ``/pacontent/v1`` service finds it when the
+    slashes are double-encoded (``%252F``). Path lookups fall back to it on a 404.
     """
 
     base_path = "content"
+
+    # path lookups -------------------------------------------------------------------
+    def _legacy_path_url(self, path: str, suffix: str = "") -> str:
+        literal = "/" + path.strip("/")
+        encoded = quote(literal.replace("'", "''"), safe="").replace("%2F", "%252F")
+        return f"{self._rest.root_url}/pacontent/v1/Assets(path='{encoded}'){suffix}"
+
+    def _get_by_path(self, path: str, suffix: str = "", params: Optional[dict] = None) -> Any:
+        url = self._path(f"assets(path='{odata_quote(path.strip('/'))}'){suffix}")
+        try:
+            return self._rest.GET(url, params=params).json()
+        except PAWRestException as e:
+            if e.status_code != 404 or "/" not in path.strip("/"):
+                raise
+        legacy_suffix = suffix.replace("/assets", "/Assets")
+        return self._rest.GET(self._legacy_path_url(path, legacy_suffix), params=params).json()
 
     # read ---------------------------------------------------------------------------
     def get(self, asset_id: str, include_content: bool = False) -> Asset:
@@ -25,9 +47,8 @@ class ContentService(ObjectService):
         return Asset.from_dict(self._rest.GET(path, params=params).json())
 
     def get_by_path(self, path: str, include_content: bool = False) -> Asset:
-        url = self._path(f"assets(path='{odata_quote(path)}')")
         params = {"$expand": "content"} if include_content else None
-        return Asset.from_dict(self._rest.GET(url, params=params).json())
+        return Asset.from_dict(self._get_by_path(path, params=params))
 
     def get_content(self, asset_id: str) -> Any:
         """The full specification of a book or view (JSON)."""
@@ -36,9 +57,8 @@ class ContentService(ObjectService):
     def get_children(
         self, folder_path: str = "shared", asset_type: Optional[str] = None, recursive: bool = False
     ) -> List[Asset]:
-        url = self._path(f"assets(path='{odata_quote(folder_path)}')/assets")
         params = {"$filter": f"type eq '{asset_type}'"} if asset_type and not recursive else None
-        children = [Asset.from_dict(a) for a in value_list(self._rest.GET(url, params=params).json())]
+        children = [Asset.from_dict(a) for a in value_list(self._get_by_path(folder_path, "/assets", params))]
         if not recursive:
             return children
         result = []
@@ -57,7 +77,13 @@ class ContentService(ObjectService):
         return self.get_children(folder_path, "tm1view", recursive)
 
     def exists(self, path: str) -> bool:
-        return self._exists(self._path(f"assets(path='{odata_quote(path)}')"))
+        try:
+            self._get_by_path(path)
+            return True
+        except PAWRestException as e:
+            if e.status_code == 404:
+                return False
+            raise
 
     def get_asset_types(self) -> List[Dict[str, Any]]:
         return value_list(self._rest.GET(self._path("assettypes")).json())

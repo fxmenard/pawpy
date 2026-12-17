@@ -23,7 +23,7 @@ def test_get_books_recursive_walks_folders(paw):
         json={"value": [{"id": "1", "name": "Finance", "type": "folder"}, {"id": "2", "name": "A", "type": "book"}]},
     )
     responses.get(
-        f"{API}/content/assets(path='shared%2FFinance')/assets",
+        f"{API}/content/assets(path='shared/Finance')/assets",
         json={"value": [{"id": "3", "name": "B", "type": "book"}, {"id": "4", "name": "V", "type": "view"}]},
     )
     assert [b.name for b in paw.content.get_books("shared", recursive=True)] == [
@@ -42,7 +42,9 @@ def test_create_folder_posts_body(paw):
 
 @responses.activate
 def test_exists_false_on_404(paw):
-    responses.get(f"{API}/content/assets(path='shared%2FMissing')", status=404)
+    responses.get(f"{API}/content/assets(path='shared/Missing')", status=404)
+    legacy = API.replace("/api/v1", "/pacontent/v1") + "/Assets(path='%252Fshared%252FMissing')"
+    responses.get(legacy, status=404)
     assert paw.content.exists("shared/Missing") is False
 
 
@@ -107,3 +109,29 @@ def test_paginate_stops_when_server_ignores_skip(paw):
     page = [{"id": str(i)} for i in range(3)]
     responses.get(f"{API}/useradmin/users", json={"value": page})  # same page for every $skip
     assert len(paw.users.get_all(page_size=3)) == 3
+
+
+@responses.activate
+def test_get_by_path_falls_back_to_pacontent_with_double_encoded_slashes(paw):
+    responses.get(f"{API}/content/assets(path='shared/Sales/Q1%20Plan')", status=404)
+    legacy = API.replace("/api/v1", "/pacontent/v1") + "/Assets(path='%252Fshared%252FSales%252FQ1%20Plan')"
+    responses.get(legacy, json={"id": "7", "name": "Q1 Plan", "type": "dashboard"})
+    asset = paw.content.get_by_path("shared/Sales/Q1 Plan")
+    assert asset.id == "7"
+    assert "%252Fshared%252FSales%252FQ1%20Plan" in responses.calls[1].request.url
+
+
+@responses.activate
+def test_top_level_path_404_does_not_fall_back(paw):
+    responses.get(f"{API}/content/assets(path='nowhere')", status=404)
+    assert not paw.content.exists("nowhere")
+    assert len(responses.calls) == 1
+
+
+@responses.activate
+def test_get_children_falls_back_to_pacontent_for_nested_folder(paw):
+    responses.get(f"{API}/content/assets(path='shared/Sales')/assets", status=404)
+    legacy = API.replace("/api/v1", "/pacontent/v1") + "/Assets(path='%252Fshared%252FSales')/Assets"
+    responses.get(legacy, json={"value": [{"id": "8", "name": "Q1 Plan", "type": "dashboard"}]})
+    children = paw.content.get_children("shared/Sales")
+    assert [c.name for c in children] == ["Q1 Plan"]

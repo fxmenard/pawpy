@@ -14,8 +14,12 @@ from pypaw.exceptions import PAWRestException
 
 
 def odata_quote(value: str) -> str:
-    """Escape a value for use inside an OData key literal: ``'it''s'``."""
-    return quote(str(value).replace("'", "''"), safe="")
+    """Escape a value for use inside an OData key literal: ``'it''s'``.
+
+    Slashes stay as they are: PAW sits behind a web server that answers 404 to an
+    encoded slash (``%2F``) in the URL path, so folder paths must keep a plain ``/``.
+    """
+    return quote(str(value).replace("'", "''"), safe="/")
 
 
 class RestService:

@@ -11,8 +11,8 @@ def test_api_root_with_and_without_tenant():
     assert rest.api_root == "https://paw.example.com:9443/api/ABC123/v1"
 
 
-def test_odata_quote_escapes_quotes_and_slashes():
-    assert odata_quote("it's/Q1") == "it%27%27s%2FQ1"
+def test_odata_quote_escapes_quotes_and_keeps_slashes():
+    assert odata_quote("it's/Q1 plan") == "it%27%27s/Q1%20plan"
 
 
 @responses.activate
