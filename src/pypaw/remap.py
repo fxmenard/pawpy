@@ -76,7 +76,11 @@ def rewrite_strings(obj: Any, func: Callable[[str], str], rewrite_keys: bool = T
 # location analysis ------------------------------------------------------------------
 #: key names that usually hold a TM1 instance (database) name in asset JSON
 SERVER_KEY = re.compile(r"server|database|datasource|instance|^db$|dbname", re.IGNORECASE)
-_GENERATED_ID = re.compile(r"(?=[0-9a-f]*[0-9])[0-9a-f]{8,}(?:_[0-9a-f]+)*", re.IGNORECASE)
+_GENERATED_ID = re.compile(
+    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"  # UUID
+    r"|(?=[0-9a-f]*[0-9])[0-9a-f]{8,}(?:_[0-9a-f]+)*",  # long hex run, e.g. 0000019a2b3c4d5e_00000000
+    re.IGNORECASE,
+)
 
 
 def fold_path(path: JsonPath) -> str:

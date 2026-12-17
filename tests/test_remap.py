@@ -32,6 +32,8 @@ def test_fold_path_folds_indexes_and_generated_ids():
 
     path = ("tm1", "sync", "values", "sheet_model0000019a2b3c4d5e_00000000", 3, "serverName")
     assert fold_path(path) == "$.tm1.sync.values.sheet_model<id>[*].serverName"
+    uuid_key = "sheet_model3f2a9c1e-30cd-497f-8cdb-0a1b2c3d4e5f"
+    assert fold_path(("sync", "values", uuid_key, 0, "serverName")) == "$.sync.values.sheet_model<id>[*].serverName"
     assert fold_path(("layout", "items", 0, "features", "PAContentLoader", "server")) == (
         "$.layout.items[*].features.PAContentLoader.server"
     )

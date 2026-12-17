@@ -19,11 +19,14 @@ All notable changes to this project are documented here. The format follows
 - `examples/inspect_asset.py` also reports keys that look like a server reference.
 - `examples/scan_instance_locations.py`: scans every asset under a folder and lists the
   JSON locations that hold a TM1 instance name (read only).
+- `examples/summarize_locations.py`: groups the scanned locations into proposed remap
+  categories (replace-value, replace-token, inspect, review-label) without a new scan.
 - `pypaw.remap.fold_path` and `pypaw.remap.server_like_values` for that analysis.
 - Example scripts can keep the session-login password in the OS credential store
   through the optional `keyring` extra (`python examples/connect.py --forget` removes it).
 
 ### Fixed
+- `fold_path` folds whole UUIDs in generated keys.
 - Requests use a 10 s connect timeout, so a wrong host or port fails fast.
 - The OAuth loopback wait can be cancelled with Ctrl+C (also on Windows) and gives up
   after 120 s with a clear message.
