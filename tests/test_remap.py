@@ -47,3 +47,51 @@ def test_server_like_values_finds_server_keys_only():
         (("widgets", 0, "server"), "SalesDev"),
         (("widgets", 1, "source", "database"), "salesdev"),
     ]
+
+
+NAMING_ENVS = {"UAT": "UAT", "DEV": "DEV", "QAL": "QAL", "PROD": ""}
+
+
+def test_instance_naming_split_and_rename():
+    from pypaw.remap import InstanceNaming
+
+    naming = InstanceNaming(NAMING_ENVS)
+    assert naming.split("SALESDEV") == ("SALES", "DEV")
+    assert naming.split("SALES") == ("SALES", "PROD")
+    assert naming.rename("SALESDEV", "QAL") == "SALESQAL"
+    assert naming.rename("salesqal", "PROD") == "sales"
+    assert naming.rename("SALES", "UAT") == "SALESUAT"
+
+
+def test_instance_naming_exceptions():
+    from pypaw.remap import InstanceNaming
+
+    naming = InstanceNaming(NAMING_ENVS, {"LEGACY": {"DEV": "LEGACY_D", "PROD": "LEGACY"}})
+    assert naming.rename("LEGACY_D", "PROD") == "LEGACY"
+    assert naming.rename("LEGACY", "DEV") == "LEGACY_D"
+
+
+def test_remap_instances_follows_the_conservative_rules():
+    from pypaw.remap import InstanceNaming, remap_instances
+
+    naming = InstanceNaming(NAMING_ENVS)
+    spec = {
+        "name": "SALESDEV dashboard",
+        "tm1": {"sync": {"values": {"book": [{"serverName": "SALESDEV"}]}}},
+        "w": {
+            "server": "SALESDEV",
+            "cube": "SALESDEV",  # a cube named like the instance: untouched
+            "path": ["SALESDEV", "SALESDEV", "View"],  # only the first item
+            "href": "/x/api/v1/Servers('SALESDEV')/Applications('A')/Folders('Export_SALESDEV_files')",
+        },
+    }
+    new, changes, warnings = remap_instances(spec, lambda n: naming.rename(n, "QAL"), known=["SALESDEV"])
+    assert new["w"]["server"] == "SALESQAL"
+    assert new["tm1"]["sync"]["values"]["book"][0]["serverName"] == "SALESQAL"
+    assert new["w"]["cube"] == "SALESDEV"
+    assert new["w"]["path"] == ["SALESQAL", "SALESDEV", "View"]
+    assert new["w"]["href"] == "/x/api/v1/Servers('SALESQAL')/Applications('A')/Folders('Export_SALESDEV_files')"
+    assert new["name"] == "SALESDEV dashboard"
+    assert spec["w"]["server"] == "SALESDEV"  # input untouched
+    assert len(changes) == 4
+    assert sorted(w.path_str for w in warnings) == ["$.name", "$.w.cube", "$.w.path[1]"]

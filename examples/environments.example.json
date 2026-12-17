@@ -1,0 +1,9 @@
+{
+  "_comment": "Copy to environments.json (git-ignored) and fill in your own hosts and suffixes.",
+  "environments": {
+    "DEV":  {"paw_host": "paw-dev.example.com:443",  "suffix": "DEV"},
+    "QAL":  {"paw_host": "paw-qal.example.com:443",  "suffix": "QAL"},
+    "PROD": {"paw_host": "paw.example.com:443",      "suffix": ""}
+  },
+  "exceptions": {}
+}

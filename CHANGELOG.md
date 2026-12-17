@@ -21,6 +21,11 @@ All notable changes to this project are documented here. The format follows
   JSON locations that hold a TM1 instance name (read only).
 - `examples/summarize_locations.py`: groups the scanned locations into proposed remap
   categories (replace-value, replace-token, inspect, review-label) without a new scan.
+- `pypaw.remap.InstanceNaming` (base name + suffix per environment) and
+  `pypaw.remap.remap_instances`: conservative rewrite of instance references (server
+  keys, `Servers('...')` in hrefs, first item of `path` lists; never cubes or labels).
+- `examples/cleanup_instances.py --env QAL`: dry-run plan of the instance remapping for
+  one environment, driven by a local `environments.json`.
 - `pypaw.remap.fold_path` and `pypaw.remap.server_like_values` for that analysis.
 - Example scripts can keep the session-login password in the OS credential store
   through the optional `keyring` extra (`python examples/connect.py --forget` removes it).

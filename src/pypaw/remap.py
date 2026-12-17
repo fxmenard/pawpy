@@ -8,9 +8,9 @@ knowing the (undocumented) layout of each asset type.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import lru_cache
-from typing import Any, Callable, Iterable, Iterator, List, Tuple, Union
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Tuple, Union
 
 JsonPath = Tuple[Union[str, int], ...]
 
@@ -108,3 +108,127 @@ def server_like_values(obj: Any, path: JsonPath = ()) -> Iterator[Tuple[JsonPath
     elif isinstance(obj, list):
         for i, value in enumerate(obj):
             yield from server_like_values(value, path + (i,))
+
+
+# environment remapping ----------------------------------------------------------------
+@dataclass(frozen=True)
+class InstanceNaming:
+    """Instance naming convention: one base name plus a suffix per environment.
+
+    ``InstanceNaming({"UAT": "UAT", "DEV": "DEV", "QAL": "QAL", "PROD": ""})`` reads
+    ``SALESDEV`` as base ``SALES`` in ``DEV`` and renames it ``SALESQAL`` for ``QAL``
+    or ``SALES`` for ``PROD``. ``exceptions`` maps a full name to a dict
+    ``{environment: name}`` for instances that do not follow the convention.
+    """
+
+    suffixes: Dict[str, str]
+    exceptions: Dict[str, Dict[str, str]] = field(default_factory=dict)
+
+    def split(self, name: str) -> Tuple[str, str]:
+        """``(base, environment)`` of an instance name; no known suffix means the empty-suffix environment."""
+        upper = name.upper()
+        for env, suffix in sorted(self.suffixes.items(), key=lambda kv: -len(kv[1])):
+            if suffix and upper.endswith(suffix.upper()) and len(name) > len(suffix):
+                return name[: -len(suffix)], env
+        bare = [env for env, suffix in self.suffixes.items() if not suffix]
+        return name, (bare[0] if bare else "")
+
+    def rename(self, name: str, target_env: str) -> str:
+        if target_env not in self.suffixes:
+            raise ValueError(f"unknown environment {target_env!r}; known: {sorted(self.suffixes)}")
+        for original, per_env in self.exceptions.items():
+            if name.lower() == original.lower() or name in per_env.values():
+                return per_env.get(target_env, name)
+        base, _ = self.split(name)
+        return base + self.suffixes[target_env]
+
+
+#: keys whose whole string value is a TM1 instance name (from scans of production assets)
+SERVER_VALUE_KEYS = frozenset(
+    k.lower()
+    for k in (
+        "server",
+        "serverName",
+        "selectedDatabase",
+        "tm1viewServer",
+        "tm1websheetServer",
+        "tiServerSelected",
+    )
+)
+_HREF_SERVER = re.compile(r"(Servers\(')((?:[^']|'')*)('\))")
+
+
+@dataclass(frozen=True)
+class Change:
+    """One planned rewrite: ``old``/``new`` are the whole strings, ``*_instance`` the names."""
+
+    path: JsonPath
+    old: str
+    new: str
+    old_instance: str = ""
+    new_instance: str = ""
+
+    @property
+    def path_str(self) -> str:
+        return Reference(self.path, self.old, "").path_str
+
+
+def remap_instances(
+    spec: Any, rename: Callable[[str], str], known: Iterable[str] = ()
+) -> Tuple[Any, List[Change], List[Reference]]:
+    """Rewrite TM1 instance references in an asset's JSON, following conservative rules.
+
+    Only these are changed: the whole value of a server key (``server``, ``serverName``,
+    ``selectedDatabase``, ...), the ``Servers('...')`` segment of an ``href``, and the
+    first item of a ``path`` list. Cube fields, titles, names, folder paths and
+    anything else are left alone, even when they equal an instance name.
+
+    ``rename`` gets an instance name and returns the new one (or the same).
+    Returns ``(new_spec, changes, warnings)``; ``warnings`` lists strings outside those
+    rules that mention one of ``known``, for review. ``spec`` is not modified.
+    """
+    changes: List[Change] = []
+    touched = set()
+
+    def visit(obj: Any, path: JsonPath) -> Any:
+        if isinstance(obj, dict):
+            out = {}
+            for key, value in obj.items():
+                sub = path + (key,)
+                lower = str(key).lower()
+                if isinstance(value, str) and lower in SERVER_VALUE_KEYS and value:
+                    new = rename(value)
+                    if new != value:
+                        changes.append(Change(sub, value, new, value, new))
+                    touched.add(sub)
+                    out[key] = new
+                elif isinstance(value, str) and lower == "href":
+                    renamed: List[Tuple[str, str]] = []
+
+                    def swap(m, renamed=renamed):
+                        renamed.append((m.group(2), rename(m.group(2))))
+                        return m.group(1) + renamed[-1][1] + m.group(3)
+
+                    new = _HREF_SERVER.sub(swap, value)
+                    if new != value:
+                        old_name, new_name = next((o, n) for o, n in renamed if o != n)
+                        changes.append(Change(sub, value, new, old_name, new_name))
+                    touched.add(sub)
+                    out[key] = new
+                elif lower == "path" and isinstance(value, list) and value and isinstance(value[0], str):
+                    first = sub + (0,)
+                    new = rename(value[0])
+                    if new != value[0]:
+                        changes.append(Change(first, value[0], new, value[0], new))
+                    touched.add(first)
+                    out[key] = [new] + [visit(v, sub + (i,)) for i, v in enumerate(value[1:], start=1)]
+                else:
+                    out[key] = visit(value, sub)
+            return out
+        if isinstance(obj, list):
+            return [visit(v, path + (i,)) for i, v in enumerate(obj)]
+        return obj
+
+    new_spec = visit(spec, ())
+    warnings = [r for r in find_instance_references(spec, known) if r.path not in touched] if known else []
+    return new_spec, changes, warnings
