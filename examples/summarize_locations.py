@@ -15,6 +15,8 @@ Categories (a proposal, to be reviewed):
   replace-prefix  values shaped "INSTANCE:OBJECT" (TM1 notation, e.g. a cube field):
                   only the part before the colon is the instance
   replace-token   the instance is one token inside a longer string (path, href)
+  asset-path      Workspace paths of linked books/views: change only if folder names
+                  differ between environments
   inspect         server-like keys whose values never match a known instance
   review-label    titles, names and object names: never rewritten automatically
   review          anything else
@@ -32,8 +34,22 @@ csv.field_size_limit(2**31 - 1)
 # older scans folded only part of a UUID: sheet_model<id>-30cd-497f-8cdb-<id>
 _PARTIAL_UUID = re.compile(r"<id>(?:-[0-9a-f]{4}){3}-<id>", re.IGNORECASE)
 
-VALUE_KEYS = {"server", "servername", "selecteddatabase", "database", "datasource", "instance"}
-TOKEN_KEYS = {"href", "path", "url", "mdx"}
+VALUE_KEYS = {
+    "server",
+    "servername",
+    "selecteddatabase",
+    "database",
+    "datasource",
+    "instance",
+    "tm1viewserver",
+    "tm1websheetserver",
+    "tiserverselected",
+}
+TOKEN_KEYS = {"href", "path", "url", "mdx", "imagelink", "hyperlink"}
+#: Workspace folder paths of linked books and views: they follow the folder names
+ASSET_PATH_SUFFIXES = (".content.path", "custom_properties.path", "tm1viewInfo.path")
+#: user-entered data (process parameter values...): never rewritten automatically
+DATA_PARENTS = ("savedRowsStates",)
 INSPECT_KEYS = {"servers", "databases", "instances"}
 LABEL_KEYS = {"name", "originalpath", "title", "default", "content", "bookname", "cube", "caption", "description"}
 
@@ -45,6 +61,8 @@ def refold(location: str) -> str:
 def shape(value: str) -> str:
     """The form of a value: exact token, "prefix:rest", path/URL, or free text."""
     v = value.strip()
+    if "://" in v:
+        return "path"
     if re.fullmatch(r"[^:/\\()\s]+:[^:].*", v) and " " not in v.split(":", 1)[0]:
         return "prefix"
     if any(c in v for c in "/\\()") or "?" in v:
@@ -55,6 +73,10 @@ def shape(value: str) -> str:
 
 
 def category(location: str, shapes: Counter = None) -> str:
+    if any(parent in location for parent in DATA_PARENTS):
+        return "review"
+    if location.endswith(ASSET_PATH_SUFFIXES):
+        return "asset-path"
     if shapes and shapes["prefix"] and shapes["prefix"] >= sum(shapes.values()) / 2:
         return "replace-prefix"
     last = location.rsplit(".", 1)[-1]
@@ -127,7 +149,7 @@ def main():
         writer.writerows(unknown.most_common())
 
     print(f"{len(rows)} locations after refolding (from the scan's raw list)\n")
-    for cat in ("replace-value", "replace-prefix", "replace-token", "inspect", "review-label", "review"):
+    for cat in ("replace-value", "replace-prefix", "replace-token", "asset-path", "inspect", "review-label", "review"):
         items = by_category.get(cat, [])
         mentions = sum(s["mentions"] for _, s in items)
         print(f"{cat}: {len(items)} locations, {mentions} mentions")
