@@ -26,6 +26,8 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 DUMPS = Path("dumps")
+# some asset strings are huge (embedded JSON or HTML); the default limit is 128 KB
+csv.field_size_limit(2**31 - 1)
 
 # older scans folded only part of a UUID: sheet_model<id>-30cd-497f-8cdb-<id>
 _PARTIAL_UUID = re.compile(r"<id>(?:-[0-9a-f]{4}){3}-<id>", re.IGNORECASE)

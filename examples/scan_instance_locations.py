@@ -32,6 +32,7 @@ from pypaw import PAWRestException
 from pypaw.remap import find_instance_references, fold_path, server_like_values
 
 DUMPS = Path("dumps")
+MAX_VALUE = 2000  # longer strings (embedded JSON, HTML) are cut in instance_values.csv
 
 
 def load_spec(paw, asset, path):
@@ -129,7 +130,8 @@ def main():
         writer = csv.writer(f)
         writer.writerow(["location", "value", "known_instance", "sample_asset"])
         for (location, value), sample in sorted(values.items()):
-            writer.writerow([location, value, value.strip().lower() in known_lower, sample])
+            shown = value if len(value) <= MAX_VALUE else f"{value[:MAX_VALUE]}... [{len(value):,} chars]"
+            writer.writerow([location, shown, value.strip().lower() in known_lower, sample])
 
     with (DUMPS / "scan_errors.csv").open("w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
